@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function belongsToCaregiver(data) {
+      return signedIn() && (
+        (data.keys().hasAny(['cuidadorUid']) && data.cuidadorUid == request.auth.uid) ||
+        (data.keys().hasAny(['cuidador_id']) && data.cuidador_id == request.auth.uid)
+      );
+    }
+
+    match /usuarios/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+    }
+
+    match /pessoas_monitoradas/{personId} {
+      allow read, delete: if belongsToCaregiver(resource.data);
+      allow create: if belongsToCaregiver(request.resource.data);
+      allow update: if belongsToCaregiver(resource.data)
+        && belongsToCaregiver(request.resource.data);
+    }
+
+    match /{collection}/{documentId} {
+      allow read, delete: if collection in ['cameras', 'eventos', 'alertas', 'configuracoes']
+        && belongsToCaregiver(resource.data);
+      allow create: if collection in ['cameras', 'eventos', 'alertas', 'configuracoes']
+        && belongsToCaregiver(request.resource.data);
+      allow update: if collection in ['cameras', 'eventos', 'alertas', 'configuracoes']
+        && belongsToCaregiver(resource.data)
+        && belongsToCaregiver(request.resource.data);
+    }
+  }
+}
